@@ -12,6 +12,18 @@ That's it — it will:
 2. 🚀 Start a local server on port `8123` (uses Python, `py`, or Node `npx` — whichever you have)
 3. 🌐 Open `http://127.0.0.1:8123/index.html` in your default browser
 
+## 👹 Optional: REAL Kratos voice (free, one-time setup)
+
+The base install speaks with the deep system voice. For the **actual Kratos
+voice** (RVC model of Christopher Judge, runs 100% locally), run once:
+
+```powershell
+$d="$env:USERPROFILE\Desktop\ai-agent"; pip install edge-tts infer_rvc_python "numpy<2"; if(!(Test-Path "$d\voice\KratosOG\Kratos150e.pth")){ New-Item -ItemType Directory -Force "$d\voice\KratosOG" | Out-Null; Invoke-WebRequest "https://huggingface.co/Goldeath/Gow/resolve/main/KratosOG.zip" -OutFile "$d\voice\KratosOG.zip"; Expand-Archive "$d\voice\KratosOG.zip" "$d\voice\KratosOG" -Force }; Start-Process python -ArgumentList "$d\voice\kratos_server.py" -WorkingDirectory $d
+```
+
+Then reload the page — Phoenix now growls in Kratos voice (server must stay
+running; without it the page falls back to the deep system voice).
+
 ## After it opens
 
 - Click **Allow** when the browser asks for microphone access

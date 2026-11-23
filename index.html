@@ -622,7 +622,36 @@ function pickVoice(){
   return deep || en || vs[0];
 }
 
-function speak(text, onDone){
+/* ---- Kratos voice server (free RVC model of Christopher Judge's voice).
+   Falls back to deep system TTS when the server isn't running. -------- */
+const KRATOS_URL = "http://127.0.0.1:8125";
+let kratosAudio = null, kratosDead = false, kratosFails = 0;
+
+function speakKratos(text, onDone){
+  let done = false;
+  const finish = () => { if (done) return; done = true;
+    clearTimeout(guard); if (onDone) onDone(); };
+  // CPU synthesis of a novel phrase can take up to ~60s; canned replies are cached (instant)
+  const guard = setTimeout(finish, Math.max(45000, text.length * 600 + 45000));
+  fetch(KRATOS_URL + "/speak?text=" + encodeURIComponent(text))
+    .then(r => { if (!r.ok) throw new Error("http " + r.status); return r.blob(); })
+    .then(blob => {
+      if (done) return;
+      kratosFails = 0;
+      if (kratosAudio){ try{ kratosAudio.pause(); }catch(e){} }
+      kratosAudio = new Audio(URL.createObjectURL(blob));
+      kratosAudio.onended = finish;
+      kratosAudio.onerror = finish;
+      kratosAudio.play().catch(finish);
+    })
+    .catch(() => {
+      // one blip shouldn't disable Kratos; two in a row = server really gone
+      if (++kratosFails >= 2) kratosDead = true;
+      speakSystem(text, finish);
+    });
+}
+
+function speakSystem(text, onDone){
   try{ speechSynthesis.cancel(); }catch(e){}
   const u = new SpeechSynthesisUtterance(text);
   const voice = pickVoice();
@@ -637,6 +666,24 @@ function speak(text, onDone){
   const guard = setTimeout(finish, Math.max(3000, text.length * 95 + 2000));
   speechSynthesis.speak(u);
 }
+
+function speak(text, onDone){
+  if (kratosDead) return speakSystem(text, onDone);
+  speakKratos(text, onDone);
+}
+
+/* probe at startup (retrying - the voice server needs time to boot) so the
+   first reply already knows which voice to use */
+(function probeKratos(attempt){
+  if (kratosDead) return;
+  fetch(KRATOS_URL + "/health")
+    .then(r => { if (!r.ok) throw 0; })
+    .catch(() => {
+      if (attempt < 4) setTimeout(() => probeKratos(attempt + 1), 4000);
+      else { kratosDead = true;
+        console.info("[phoenix] Kratos voice server offline - deep system voice active"); }
+    });
+})(0);
 
 /* ------------------------------------------- phoenix command window ---- */
 const cmdwin = document.getElementById("cmdwin");

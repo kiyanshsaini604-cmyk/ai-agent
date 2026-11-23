@@ -35,13 +35,31 @@ hint line, the clock (time + date, bottom-right) and the command window while op
 2. A **Phoenix-style command window** opens (`◆ PHOENIX · COMMAND CHANNEL`)
    showing `YOU` — exactly what you asked — then `PHOENIX` — his reply.
    It's draggable (mouse + touch) and has a close ×.
-3. He **speaks the reply in a deep monster voice** (`pitch 0.1`, `rate 0.85`,
-   deepest male voice available — Microsoft David on Windows).
+3. He **speaks the reply in the REAL Kratos voice** — a free RVC model trained
+   on Christopher Judge's actual God of War performance (runs locally, see below).
 4. At the very end he **asks you a follow-up question** (also spoken, highlighted
    in the window) and returns to listening for your answer.
 
 Supported intents: time, date, hello, who-are-you, status/diagnostic, flap/dance,
 joke, thanks, stop — anything else gets an "logged in working memory" reply.
+
+## 🗣️ Kratos voice engine (free, local, no API keys)
+
+```
+text → edge-tts (free neural TTS) → Kratos RVC model (CPU) → speaker
+```
+
+```powershell
+python voice/kratos_server.py     # starts on http://127.0.0.1:8125
+```
+
+- Model: **Kratos150e** (RVC v2, trained on Christopher Judge's Kratos) from
+  `huggingface.co/Goldeath` — community-made, non-commercial, free
+- All canned replies + follow-up questions are **pre-rendered at startup**, so
+  they play instantly; new phrases are synthesized on demand and cached
+- If the server isn't running, the page **auto-falls back** to the deep system
+  voice (`pitch 0.1`) — everything still works, just without the growl
+- First launch downloads nothing else; CPU inference takes ~2–10 s per new phrase
 
 ## Responsive design
 
@@ -61,6 +79,9 @@ viewport so they never crop, while the image stage keeps its 3:2 cover behavior.
 
 ```
 index.html                     ← the deliverable (single file: CSS + JS + voice engine)
+voice/kratos_server.py         ← Kratos voice server (TTS → RVC → audio, port 8125)
+voice/KratosOG/                ← RVC model files (gitignored — see SETUP.md)
+voice/cache/                   ← pre-rendered reply audio (gitignored)
 assets/phoenix_base.png        ← inpainted base (rings + bird body)
 assets/wing_left/right.png     ← feathered wing cutouts (animated)
 assets/bird_mask.png           ← masks the rotating ring behind the bird
