@@ -32,7 +32,9 @@ INDEX_PATH = os.path.join(VOICE_DIR, "KratosOG",
                           "added_IVF2519_Flat_nprobe_1_Kratos150e_v2.index")
 PORT = 8125
 
-# tuning: male source, pitch down for the deep Ghost-of-Sparta rumble
+# tuning: male source, pitch down for the deep Ghost-of-Sparta rumble.
+# index OFF on purpose: profiled 28.8s -> 17.1s per render (likeness comes
+# from the .pth model; the faiss index is only a small refinement).
 PITCH = -4
 F0_METHOD = "rmvpe"
 TTS_VOICE = "en-US-ChristopherNeural"   # deep male neural voice as raw material
@@ -59,10 +61,10 @@ def get_converter():
             c.apply_conf(
                 tag="kratos",
                 file_model=MODEL_PATH,
-                file_index=INDEX_PATH if os.path.isfile(INDEX_PATH) else "",
+                file_index="",
                 pitch_algo=F0_METHOD,
                 pitch_lvl=PITCH,
-                index_influence=0.66,
+                index_influence=0.0,
             )
             _conv = c
             log(f"model ready in {time.time() - t0:.1f}s")
@@ -142,16 +144,18 @@ def synthesize(text, dest_wav):
             f.write(raw)
         conv = get_converter()
         with _infer_lock:                      # warmup + requests share the model
+            if os.path.isfile(dest_wav):
+                return                         # another thread just rendered it
             conv(audio_files=[src_path], tag_list=["kratos"],
                  type_output=["wav"], show_progress=False, overwrite=True)
             outs = list(getattr(conv, "output_list", []) or [])
-        if not outs or not os.path.isfile(outs[-1]):
-            raise RuntimeError("RVC produced no output")
-        data = open(outs[-1], "rb").read()
-    if len(data) < 2000:
-        raise RuntimeError("RVC output too small")
-    with open(dest_wav, "wb") as f:
-        f.write(data)
+            if not outs or not os.path.isfile(outs[-1]):
+                raise RuntimeError("RVC produced no output")
+            data = open(outs[-1], "rb").read()
+            if len(data) < 2000:
+                raise RuntimeError("RVC output too small")
+            with open(dest_wav, "wb") as f:    # write inside the lock so
+                f.write(data)                  # waiters see a complete file
 
 
 def cache_key(text):
@@ -243,6 +247,9 @@ def main():
         log(f"MODEL NOT FOUND: {MODEL_PATH}")
         log("unzip KratosOG.zip into voice/KratosOG/")
         sys.exit(1)
+    # preload the model at boot so even the FIRST novel phrase never pays
+    # the ~60s cold-start (otherwise only warmup would trigger the load)
+    threading.Thread(target=get_converter, daemon=True).start()
     threading.Thread(target=warm_cache, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     log(f"listening on http://127.0.0.1:{PORT}")

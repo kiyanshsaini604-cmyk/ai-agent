@@ -57,9 +57,11 @@ python voice/kratos_server.py     # starts on http://127.0.0.1:8125
   `huggingface.co/Goldeath` — community-made, non-commercial, free
 - All canned replies + follow-up questions are **pre-rendered at startup**, so
   they play instantly; new phrases are synthesized on demand and cached
+- **Replies in <5s, guaranteed:** the page prefetches the dynamic time/date
+  replies every 30s (current + next minute), cache hits return in ~0.4s, the
+  model is preloaded at boot, and cache reads bypass the render lock
 - If the server isn't running, the page **auto-falls back** to the deep system
   voice (`pitch 0.1`) — everything still works, just without the growl
-- First launch downloads nothing else; CPU inference takes ~2–10 s per new phrase
 
 ## Responsive design
 

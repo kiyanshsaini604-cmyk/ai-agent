@@ -595,7 +595,13 @@ function onResult(e){
 
 function pressToTalk(){
   if (!SR){ flashStatus("NO VOICE API", 2500); return; }
-  if (want === "cmd") return;
+  if (want === "cmd"){                         // 2nd press = end the message now
+    clearTimeout(cmdTimer);
+    if (running){ try{ rec.stop(); }catch(e){} }  // onEnd flips back to wake mode
+    else { want = "wake"; armed = false; setListening(false); pump(); }
+    beep(BLIP_ERR, 90, .1);
+    return;
+  }
   if (micDead){ micDead = false; }
   clearTimeout(cmdTimer);
   want = "cmd";
@@ -685,6 +691,35 @@ function speak(text, onDone){
     });
 })(0);
 
+/* ------------------------- voice prefetch: replies in <5s ----------------
+   The only dynamic replies are time/date. The page silently asks the voice
+   server to pre-render the current + next minute's time reply and today's
+   date every 30s, so by the time you ask, the Kratos audio already exists
+   (cache hit ~0.4s) instead of taking ~25-45s of CPU synthesis. */
+const timeReply = d => "It's " + (d || new Date()).toLocaleTimeString(
+  [], { hour: "2-digit", minute: "2-digit" }) + ".";
+const dateReply = () => "Today is " + new Date().toLocaleDateString(
+  [], { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + ".";
+
+let prefetched = new Set();
+function prefetchVoice(text){
+  if (kratosDead || !text || prefetched.has(text)) return;
+  if (prefetched.size > 80) prefetched.clear();   // bound memory; re-fetch is free (disk cache)
+  prefetched.add(text);
+  fetch(KRATOS_URL + "/speak?text=" + encodeURIComponent(text))
+    .then(r => { if (!r.ok) prefetched.delete(text); })
+    .catch(() => prefetched.delete(text));
+}
+function prefetchTick(){
+  const now = new Date();
+  prefetchVoice(timeReply(now));                       // this minute
+  const next = new Date(now.getTime() + 60000);        // next minute - covers rollover
+  prefetchVoice(timeReply(next));
+  prefetchVoice(dateReply());                          // today's date (changes daily)
+}
+prefetchTick();
+setInterval(prefetchTick, 30000);
+
 /* ------------------------------------------- phoenix command window ---- */
 const cmdwin = document.getElementById("cmdwin");
 const cmdbody = document.getElementById("cmdbody");
@@ -772,11 +807,10 @@ function runCommand(raw){
     return;
   }
   else if (/\b(time|clock)\b/.test(t)){
-    reply = "It's " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + ".";
+    reply = timeReply();
   }
   else if (/\b(date|day|today)\b/.test(t)){
-    reply = "Today is " + new Date().toLocaleDateString([], { weekday: "long",
-      day: "numeric", month: "long", year: "numeric" }) + ".";
+    reply = dateReply();
   }
   else if (/\b(hello|hi|hey|good (morning|evening))\b/.test(t)){
     reply = "Hey. Phoenix at your service. I'm listening.";
@@ -811,9 +845,9 @@ function runCommand(raw){
         if (seq !== cmdSeq) return;
         addCmdLine("PHOENIX", q, "bot q");
         speak(q, () => { if (seq === cmdSeq) setState("idle"); });
-      }, 550);
+      }, 350);
     });
-  }, 750);
+  }, 450);
 }
 
 /* ---------------------------------------------------------- gestures --- */
